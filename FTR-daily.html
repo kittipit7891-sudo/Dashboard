@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Summary Defect Report - MES Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+        }
+        .mes-panel {
+            background-color: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 0.5rem;
+        }
+        .mes-header {
+            background: linear-gradient(90deg, #0b1220 0%, #111c33 100%);
+            border-bottom: 1px solid #1e293b;
+        }
+        .mes-input, .mes-select {
+            background-color: #0b1322;
+            border: 1px solid #283548;
+            color: #e2e8f0;
+            color-scheme: dark;
+        }
+        .mes-input:focus, .mes-select:focus {
+            outline: none;
+            border-color: #38bdf8;
+        }
+        .pill-btn {
+            background-color: #162033;
+            border: 1px solid #273549;
+            color: #94a3b8;
+            transition: all 0.15s ease;
+        }
+        .pill-btn:hover {
+            border-color: #38bdf8;
+            color: #e2e8f0;
+        }
+        .pill-btn.active {
+            background-color: #0284c7;
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+        .pill-btn.active-amber {
+            background-color: #d97706;
+            border-color: #fbbf24;
+            color: #ffffff;
+        }
+        .heat-cell-high { background-color: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+        .heat-cell-mid  { background-color: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+        .heat-cell-low  { background-color: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+        .heat-cell-dim  { background-color: rgba(30, 41, 59, 0.45); color: #64748b; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b1220; }
+        ::-webkit-scrollbar-thumb { background: #263349; border-radius: 9999px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top MES Header -->
+    <header class="mes-header px-3 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-40">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-sm">
+                🛡️
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-sm md:text-base font-bold text-white tracking-wide">Summary Defect Report</h1>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">LIVE</span>
+                </div>
+                <p class="text-[10px] text-slate-400">Manufacturing Execution System • Defect & Quality Analytics</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">PLANT <strong class="text-white">9771</strong></span>
+            <span class="px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">SHIFT <strong class="text-sky-400" id="headerShift">14d</strong></span>
+            <span class="px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300 hidden xl:inline">PERIOD <strong class="text-slate-200" id="headerPeriod">2026-11-13 08:00 - 2026-11-27 07:59</strong></span>
+            <span class="px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">LINE <strong class="text-emerald-400" id="headerLine">RB</strong></span>
+            <span class="px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-amber-300 font-mono" id="liveClock">00:41:39</span>
+            <a href="production-daily.html" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 transition">
+                ← Daily
+            </a>
+        </div>
+    </header>
+
+    <!-- Filter & Control Toolbar -->
+    <section class="bg-[#0c1322] border-b border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1">
+                <span class="text-slate-400 font-medium">START</span>
+                <input type="date" id="startDate" value="2026-11-13" onchange="applyFilters()" class="mes-input px-2 py-1 rounded text-[11px]">
+                <input type="time" id="startTime" value="08:00" onchange="applyFilters()" class="mes-input px-1.5 py-1 rounded text-[11px]">
+            </div>
+
+            <div class="flex items-center gap-1">
+                <span class="text-slate-400 font-medium">END</span>
+                <input type="date" id="endDate" value="2026-11-27" onchange="applyFilters()" class="mes-input px-2 py-1 rounded text-[11px]">
+                <input type="time" id="endTime" value="07:59" onchange="applyFilters()" class="mes-input px-1.5 py-1 rounded text-[11px]">
+            </div>
+
+            <div class="flex items-center gap-1">
+                <span class="text-slate-400">RANGE</span>
+                <button type="button" data-range="today" onclick="setQuickRange('today', this)" class="pill-btn px-2 py-0.5 rounded">Today</button>
+                <button type="button" data-range="3d" onclick="setQuickRange('3d', this)" class="pill-btn px-2 py-0.5 rounded">3d</button>
+                <button type="button" data-range="7d" onclick="setQuickRange('7d', this)" class="pill-btn px-2 py-0.5 rounded">7d</button>
+                <button type="button" data-range="14d" onclick="setQuickRange('14d', this)" class="pill-btn active px-2 py-0.5 rounded">14d</button>
+            </div>
+
+            <div class="flex items-center gap-1">
+                <span class="text-slate-400">LINE</span>
+                <button type="button" data-line="ALL" onclick="setLineFilter('ALL', this)" class="pill-btn px-2 py-0.5 rounded">ALL</button>
+                <button type="button" data-line="RA" onclick="setLineFilter('RA', this)" class="pill-btn px-2 py-0.5 rounded">RA</button>
+                <button type="button" data-line="RB" onclick="setLineFilter('RB', this)" class="pill-btn active px-2 py-0.5 rounded">RB</button>
+            </div>
+
+            <div class="flex items-center gap-1">
+                <span class="text-slate-400">YEAR</span>
+                <button type="button" data-year="2025" onclick="setYearFilter('2025', this)" class="pill-btn px-2 py-0.5 rounded">2025</button>
+                <button type="button" data-year="2026" onclick="setYearFilter('2026', this)" class="pill-btn active-amber px-2 py-0.5 rounded">2026</button>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-slate-400">AUTO</span>
+            <button type="button" data-auto="0" onclick="setAutoRefresh(0, this)" class="pill-btn active px-2 py-0.5 rounded">Off</button>
+            <button type="button" data-auto="60" onclick="setAutoRefresh(60, this)" class="pill-btn px-2 py-0.5 rounded">1m</button>
+            <button type="button" data-auto="300" onclick="setAutoRefresh(300, this)" class="pill-btn px-2 py-0.5 rounded">5m</button>
+
+            <button type="button" onclick="loadDashboardData()" class="bg-sky-600 hover:bg-sky-500 text-white font-semibold px-2.5 py-1 rounded flex items-center gap-1 transition">
+                ↻ Refresh
+            </button>
+            <button type="button" onclick="loadDashboardData(true)" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-2.5 py-1 rounded flex items-center gap-1 transition">
+                ⟳ Refresh Year
+            </button>
+        </div>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <main class="p-3 space-y-3 flex-1">
+
+        <!-- 5 KPI Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <!-- 1. TOTAL DEFECT -->
+            <div class="mes-panel p-3 border-t-2 border-t-rose-500">
+                <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-rose-400">
+                    <span>🔥 TOTAL DEFECT</span>
+                    <span class="text-slate-500">QTY</span>
+                </div>
+                <div class="text-2xl font-bold text-rose-400 mt-1" id="kpiTotalDefect">2,763</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">ช่วงที่เลือก • <span id="kpiDefectDelta" class="text-rose-300">14 วันทำการ</span></div>
+            </div>
+
+            <!-- 2. OFFLINE (FG) -->
+            <div class="mes-panel p-3 border-t-2 border-t-emerald-400">
+                <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                    <span>📦 OFFLINE (FG)</span>
+                    <span class="text-slate-500">UNITS</span>
+                </div>
+                <div class="text-2xl font-bold text-emerald-400 mt-1" id="kpiOfflineFg">26,131</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">ยอดผลิต • <span class="text-emerald-300">Finished Goods</span></div>
+            </div>
+
+            <!-- 3. DEFECT RATE % -->
+            <div class="mes-panel p-3 border-t-2 border-t-amber-400">
+                <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                    <span>⚡ DEFECT RATE %</span>
+                    <span class="text-[10px] text-slate-400">TARGET ≤ 5%</span>
+                </div>
+                <div class="flex items-baseline justify-between mt-1">
+                    <span class="text-2xl font-bold text-amber-400" id="kpiDefectRate">10.57%</span>
+                    <span class="text-[10px] text-slate-400">0–20%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+                    <div id="kpiDefectBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full transition-all duration-300" style="width: 52.85%"></div>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1">Defect / Offline × 100</div>
+            </div>
+
+            <!-- 4. LINES -->
+            <div class="mes-panel p-3 border-t-2 border-t-sky-400">
+                <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-sky-400">
+                    <span>🏭 LINES</span>
+                    <span class="text-slate-500">ACTIVE</span>
+                </div>
+                <div class="text-2xl font-bold text-sky-400 mt-1" id="kpiActiveLines">1</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">ไลน์ที่มีข้อมูล • <span id="kpiLineLabel" class="text-sky-300">LINE RB</span></div>
+            </div>
+
+            <!-- 5. TOP DEFECT -->
+            <div class="mes-panel p-3 border-t-2 border-t-amber-500">
+                <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                    <span>🏆 TOP DEFECT</span>
+                    <span class="text-slate-500">#1</span>
+                </div>
+                <div class="text-sm font-bold text-amber-300 mt-1 truncate" id="kpiTopDefectCode">01F0005_FOAM LEAK</div>
+                <div class="text-[11px] text-slate-400 mt-0.5"><span id="kpiTopDefectCount" class="text-white font-semibold">379</span> ครั้ง • <span id="kpiTopDefectShare" class="text-amber-300">13.7%</span></div>
+            </div>
+        </div>
+
+        <!-- Middle & Bottom Asymmetric Layout -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+
+            <!-- Left 8 Columns: Daily Defect Trend + Monthly Summary -->
+            <div class="xl:col-span-8 space-y-3">
+
+                <!-- DAILY DEFECT TREND -->
+                <div class="mes-panel p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-rose-400">📈 DAILY DEFECT TREND</h2>
+                            <span class="text-[10px] text-slate-400">รายวัน (Bar = Defect Qty, Line = Defect Rate %)</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5 text-[10px]">
+                            <span class="flex items-center gap-1 text-emerald-300"><span class="w-2.5 h-0.5 bg-emerald-400 inline-block"></span> Defect Rate %</span>
+                            <span class="flex items-center gap-1 text-rose-300"><span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span> High &gt;70%</span>
+                            <span class="flex items-center gap-1 text-amber-300"><span class="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block"></span> Mid 40–70%</span>
+                            <span class="flex items-center gap-1 text-emerald-300"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span> Low &lt;40%</span>
+                        </div>
+                    </div>
+                    <div class="h-64 relative">
+                        <canvas id="dailyDefectChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- MONTHLY SUMMARY - DEFECT -->
+                <div class="mes-panel p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">🗓️ MONTHLY SUMMARY — DEFECT</h2>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30" id="monthlyYearBadge">JAN–DEC 2026</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400">คลิกเดือนเพื่อดูรายละเอียด</span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-[11px] border-collapse">
+                            <thead>
+                                <tr class="bg-[#131d31] text-slate-400 text-[10px] uppercase border-b border-slate-800">
+                                    <th class="py-2 px-2.5">LINE / METRIC</th>
+                                    <th class="py-2 px-1.5 text-right">JAN</th>
+                                    <th class="py-2 px-1.5 text-right">FEB</th>
+                                    <th class="py-2 px-1.5 text-right">MAR</th>
+                                    <th class="py-2 px-1.5 text-right">APR</th>
+                                    <th class="py-2 px-1.5 text-right">MAY</th>
+                                    <th class="py-2 px-1.5 text-right">JUN</th>
+                                    <th class="py-2 px-1.5 text-right">JUL</th>
+                                    <th class="py-2 px-1.5 text-right">AUG</th>
+                                    <th class="py-2 px-1.5 text-right">SEP</th>
+                                    <th class="py-2 px-1.5 text-right">OCT</th>
+                                    <th class="py-2 px-1.5 text-right bg-sky-500/15 text-sky-300">NOV</th>
+                                    <th class="py-2 px-1.5 text-right">DEC</th>
+                                    <th class="py-2 px-2.5 text-right text-amber-300">TOTAL</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthlySummaryBody" class="divide-y divide-slate-800/80">
+                                <!-- Rendered via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right 4 Columns: Top Defect Phenomenon + Top Defect by Product -->
+            <div class="xl:col-span-4 space-y-3">
+
+                <!-- TOP DEFECT PHENOMENON -->
+                <div class="mes-panel p-3">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-rose-400">🚨 TOP DEFECT PHENOMENON</h2>
+                            <span id="phenomenonCountBadge" class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-semibold">16</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400">Sorted by Qty</span>
+                    </div>
+                    <div id="topPhenomenonList" class="space-y-2">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- TOP DEFECT BY PRODUCT -->
+                <div class="mes-panel p-3">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">📦 TOP DEFECT BY PRODUCT</h2>
+                            <span id="productCountBadge" class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">40</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400">Model / SKU</span>
+                    </div>
+                    <div id="topProductList" class="space-y-2.5">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // =====================================================================
+        // 1. SUPABASE CONFIG (เปลี่ยนเป็น URL และ ANON KEY ของโปรเจกต์คุณได้ทันที)
+        // =====================================================================
+        const SUPABASE_URL = 'https://vxxibyghvdlwuffygqnw.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4eGlieWdodmRsd3VmZnlncW53Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0MTIwODYsImV4cCI6MjEwMzk4ODA4Nn0.pMUpGBxCpwUMq88KpMf7SV9rXcrvWVpZ89AGBd2MGYU';
+        const supabaseClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+        // =====================================================================
+        // 2. SAMPLE MES DATASET (ใช้แสดงผลเริ่มต้น และสำรองเมื่อตารางยังว่าง)
+        // =====================================================================
+        const MOCK_DATA = {
+            RB: {
+                totalDefect: 2763,
+                offlineFg: 26131,
+                activeLines: 1,
+                daily: [
+                    { label: '13/11 Fri', defect: 246, rate: 10.2, tier: 'high' },
+                    { label: '14/11 Sat', defect: 220, rate: 9.8,  tier: 'high' },
+                    { label: '15/11 Sun', defect: 128, rate: 6.5,  tier: 'low' },
+                    { label: '16/11 Mon', defect: 148, rate: 6.9,  tier: 'low' },
+                    { label: '17/11 Tue', defect: 240, rate: 11.4, tier: 'high' },
+                    { label: '18/11 Wed', defect: 223, rate: 10.6, tier: 'high' },
+                    { label: '19/11 Thu', defect: 203, rate: 9.4,  tier: 'mid' },
+                    { label: '20/11 Fri', defect: 296, rate: 13.8, tier: 'high' },
+                    { label: '21/11 Sat', defect: 223, rate: 10.9, tier: 'high' },
+                    { label: '22/11 Sun', defect: 163, rate: 13.6, tier: 'low' },
+                    { label: '23/11 Mon', defect: 190, rate: 8.2,  tier: 'mid' },
+                    { label: '24/11 Tue', defect: 210, rate: 9.7,  tier: 'high' },
+                    { label: '25/11 Wed', defect: 171, rate: 8.4,  tier: 'mid' },
+                    { label: '26/11 Thu', defect: 102, rate: 11.4, tier: 'low' }
+                ],
+                phenomena: [
+                    { code: '01F0005_FOAM LEAK',   station: 'FG Check',        qty: 379, rate: '13.7%' },
+                    { code: '01F0010 GAS LEAK',    station: 'Leak Check 1',    qty: 277, rate: '10.0%' },
+                    { code: '01F0002_DENT',        station: 'FG Check',        qty: 261, rate: '9.4%'  },
+                    { code: '01F0162_COLLAPSE',    station: 'FG Check',        qty: 255, rate: '9.2%'  },
+                    { code: '01F0157_NG',          station: 'Cooling&Safety',  qty: 210, rate: '7.6%'  },
+                    { code: '01F0007 SCRATCH',     station: 'Final Check',     qty: 169, rate: '6.1%'  }
+                ],
+                products: [
+                    { code: 'B00UX6E00',        desc: 'PCE23BYWDFS:HTC',    qty: 2361, rate: '9.0%', spark: [140, 165, 150, 195, 220, 205, 240] },
+                    { code: '0060858443C',      desc: 'CAB FOAM ASSY /TD_IT...', qty: 1654, rate: '6.3%', spark: [95, 110, 125, 115, 140, 130, 155] },
+                    { code: 'BH04F0E03',        desc: 'AQR-SE33XA(WS)_AQUA/SS', qty: 1618, rate: '6.2%', spark: [110, 98, 120, 135, 128, 145, 138] },
+                    { code: 'B00XZ8E00',        desc: 'BIE23BYWGFS:HTC',    qty: 1240, rate: '4.7%', spark: [80, 85, 92, 88, 102, 96, 110] },
+                    { code: '0060898244',       desc: 'CAB FOAM ASSY/TM/T...', qty: 1237, rate: '4.7%', spark: [75, 82, 78, 90, 88, 95, 92] }
+                ],
+                monthly: {
+                    lineName: 'Line RB',
+                    rateText: 'Rate 11.7%',
+                    subStat: '46,979 defects • 400,688 units',
+                    defectRow: [1752, 1702, 3107, 3457, 4147, 4678, 6849, 5571, 5414, 4804, 5498, 0],
+                    stations: [
+                        { name: 'Appearance Inspection', vals: [0, 0, 11, 14, 0, 0, 21, 0, 0, 0, 0, 0], total: 46 },
+                        { name: 'Cooling Test',            vals: [0, 0, 16, 8,  0, 0, 7,  0, 0, 0, 0, 0], total: 31 },
+                        { name: 'Cooling&Safety check',  vals: [615, 449, 1085, 876, 976, 1260, 2171, 1820, 2010, 1771, 1751, 0], total: 14796 },
+                        { name: 'Door Check',            vals: [0, 0, 0,  0,  0, 0, 0,  0, 0, 0, 4,  0], total: 4 },
+                        { name: 'Final Check',           vals: [49, 64, 337, 256, 418, 396, 608, 606, 720, 794, 963, 0], total: 5205 }
+                    ],
+                    grandTotal: 46979
+                }
+            },
+            RA: {
+                totalDefect: 1420,
+                offlineFg: 19840,
+                activeLines: 1,
+                daily: [
+                    { label: '13/11 Fri', defect: 112, rate: 5.8, tier: 'low' },
+                    { label: '14/11 Sat', defect: 98,  rate: 5.1, tier: 'low' },
+                    { label: '15/11 Sun', defect: 84,  rate: 4.9, tier: 'low' },
+                    { label: '16/11 Mon', defect: 105, rate: 5.4, tier: 'low' },
+                    { label: '17/11 Tue', defect: 121, rate: 6.2, tier: 'mid' },
+                    { label: '18/11 Wed', defect: 95,  rate: 5.0, tier: 'low' },
+                    { label: '19/11 Thu', defect: 108, rate: 5.6, tier: 'low' },
+                    { label: '20/11 Fri', defect: 134, rate: 6.8, tier: 'mid' },
+                    { label: '21/11 Sat', defect: 91,  rate: 4.7, tier: 'low' },
+                    { label: '22/11 Sun', defect: 77,  rate: 4.2, tier: 'low' },
+                    { label: '23/11 Mon', defect: 102, rate: 5.3, tier: 'low' },
+                    { label: '24/11 Tue', defect: 110, rate: 5.7, tier: 'low' },
+                    { label: '25/11 Wed', defect: 89,  rate: 4.6, tier: 'low' },
+                    { label: '26/11 Thu', defect: 84,  rate: 4.5, tier: 'low' }
+                ],
+                phenomena: [
+                    { code: '01F0002_DENT',        station: 'FG Check',     qty: 340, rate: '23.9%' },
+                    { code: '01F0007 SCRATCH',     station: 'Final Check',  qty: 295, rate: '20.8%' },
+                    { code: '01F0005_FOAM LEAK',   station: 'FG Check',     qty: 245, rate: '17.3%' },
+                    { code: '01F0010 GAS LEAK',    station: 'Leak Check 1', qty: 190, rate: '13.4%' }
+                ],
+                products: [
+                    { code: 'AQR-IG585DN',       desc: 'INVERTER SERIES A', qty: 680, rate: '3.4%', spark: [80, 90, 85, 100, 95, 105, 110] },
+                    { code: 'B00UX6E00',       desc: 'PCE23BYWDFS:HTC',   qty: 430, rate: '2.2%', spark: [50, 60, 55, 65, 62, 70, 68] },
+                    { code: '0060858443C',     desc: 'CAB FOAM ASSY',     qty: 310, rate: '1.6%', spark: [40, 42, 45, 48, 44, 50, 52] }
+                ],
+                monthly: {
+                    lineName: 'Line RA',
+                    rateText: 'Rate 5.4%',
+                    subStat: '18,420 defects • 341,110 units',
+                    defectRow: [1200, 1150, 1420, 1380, 1510, 1620, 1790, 1650, 1580, 1490, 1420, 0],
+                    stations: [
+                        { name: 'Appearance Inspection', vals: [110, 95, 120, 115, 130, 140, 155, 142, 135, 125, 118, 0], total: 1345 },
+                        { name: 'Cooling&Safety check',  vals: [690, 675, 850, 825, 900, 960, 1065, 980, 940, 885, 842, 0], total: 9612 },
+                        { name: 'Final Check',           vals: [400, 380, 450, 440, 480, 520, 570, 528, 505, 480, 460, 0], total: 5213 }
+                    ],
+                    grandTotal: 18420
+                }
+            }
+        };
+
+        // State
+        let activeLine = 'RB';
+        let activeYear = '2026';
+        let autoRefreshTimer = null;
+        let dailyChartInstance = null;
+
+        // Clock
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('liveClock').innerText = now.toTimeString().slice(0, 8);
+        }, 1000);
+
+        function setActivePill(selector, targetEl) {
+            document.querySelectorAll(selector).forEach(el => {
+                el.classList.remove('active', 'active-amber');
+            });
+            if (targetEl) targetEl.classList.add('active');
+        }
+
+        function setQuickRange(range, btn) {
+            setActivePill('[data-range]', btn);
+            document.getElementById('headerShift').innerText = range;
+            const end = new Date('2026-11-27');
+            const start = new Date(end);
+            const daysMap = { today: 0, '3d': 3, '7d': 7, '14d': 14 };
+            start.setDate(end.getDate() - (daysMap[range] ?? 14));
+            document.getElementById('startDate').value = start.toISOString().slice(0, 10);
+            document.getElementById('endDate').value = end.toISOString().slice(0, 10);
+            loadDashboardData();
+        }
+
+        function setLineFilter(line, btn) {
+            activeLine = line;
+            setActivePill('[data-line]', btn);
+            document.getElementById('headerLine').innerText = line;
+            document.getElementById('kpiLineLabel').innerText = line === 'ALL' ? 'LINE RA + RB' : `LINE ${line}`;
+            loadDashboardData();
+        }
+
+        function setYearFilter(year, btn) {
+            activeYear = year;
+            document.querySelectorAll('[data-year]').forEach(el => el.classList.remove('active', 'active-amber'));
+            if (btn) btn.classList.add('active-amber');
+            document.getElementById('monthlyYearBadge').innerText = `JAN–DEC ${year}`;
+            loadDashboardData();
+        }
+
+        function setAutoRefresh(seconds, btn) {
+            setActivePill('[data-auto]', btn);
+            if (autoRefreshTimer) {
+                clearInterval(autoRefreshTimer);
+                autoRefreshTimer = null;
+            }
+            if (seconds > 0) {
+                autoRefreshTimer = setInterval(() => loadDashboardData(), seconds * 1000);
+            }
+        }
+
+        function applyFilters() {
+            const sDate = document.getElementById('startDate').value;
+            const sTime = document.getElementById('startTime').value;
+            const eDate = document.getElementById('endDate').value;
+            const eTime = document.getElementById('endTime').value;
+            document.getElementById('headerPeriod').innerText = `${sDate} ${sTime} - ${eDate} ${eTime}`;
+            loadDashboardData();
+        }
+
+        function getCombinedDataset() {
+            const yearFactor = activeYear === '2025' ? 0.86 : 1;
+            if (activeLine === 'ALL') {
+                const rb = MOCK_DATA.RB;
+                const ra = MOCK_DATA.RA;
+                const daily = rb.daily.map((d, idx) => {
+                    const raDay = ra.daily[idx] || { defect: 0, rate: 0 };
+                    const defect = Math.round((d.defect + raDay.defect) * yearFactor);
+                    const rate = Number(((d.rate + raDay.rate) / 2).toFixed(1));
+                    return {
+                        label: d.label,
+                        defect,
+                        rate,
+                        tier: rate >= 10 ? 'high' : (rate >= 7 ? 'mid' : 'low')
+                    };
+                });
+                return {
+                    totalDefect: Math.round((rb.totalDefect + ra.totalDefect) * yearFactor),
+                    offlineFg: Math.round((rb.offlineFg + ra.offlineFg) * yearFactor),
+                    activeLines: 2,
+                    daily,
+                    phenomena: rb.phenomena.map(p => ({ ...p, qty: Math.round(p.qty * yearFactor) })),
+                    products: rb.products.map(pr => ({ ...pr, qty: Math.round(pr.qty * yearFactor) })),
+                    monthly: {
+                        lineName: 'All Lines',
+                        rateText: activeYear === '2025' ? 'Rate 8.9%' : 'Rate 9.4%',
+                        subStat: '65,399 defects • 741,798 units',
+                        defectRow: rb.monthly.defectRow.map((v, i) => Math.round((v + (ra.monthly.defectRow[i] || 0)) * yearFactor)),
+                        stations: rb.monthly.stations.map(st => ({
+                            ...st,
+                            vals: st.vals.map(v => Math.round(v * yearFactor)),
+                            total: Math.round(st.total * yearFactor)
+                        })),
+                        grandTotal: Math.round((rb.monthly.grandTotal + ra.monthly.grandTotal) * yearFactor)
+                    }
+                };
+            }
+
+            const base = MOCK_DATA[activeLine] || MOCK_DATA.RB;
+            return {
+                totalDefect: Math.round(base.totalDefect * yearFactor),
+                offlineFg: Math.round(base.offlineFg * yearFactor),
+                activeLines: base.activeLines,
+                daily: base.daily.map(d => ({ ...d, defect: Math.round(d.defect * yearFactor) })),
+                phenomena: base.phenomena.map(p => ({ ...p, qty: Math.round(p.qty * yearFactor) })),
+                products: base.products.map(pr => ({ ...pr, qty: Math.round(pr.qty * yearFactor) })),
+                monthly: {
+                    ...base.monthly,
+                    defectRow: base.monthly.defectRow.map(v => Math.round(v * yearFactor)),
+                    stations: base.monthly.stations.map(st => ({
+                        ...st,
+                        vals: st.vals.map(v => Math.round(v * yearFactor)),
+                        total: Math.round(st.total * yearFactor)
+                    })),
+                    grandTotal: Math.round(base.monthly.grandTotal * yearFactor)
+                }
+            };
+        }
+
+        // พยายามดึงจากตาราง `defect_logs` ใน Supabase หากมีข้อมูลจริง จะนำมาทับข้อมูลตัวอย่างอัตโนมัติ
+        async function loadDashboardData() {
+            let dataset = getCombinedDataset();
+
+            if (supabaseClient) {
+                try {
+                    let query = supabaseClient.from('defect_logs').select('*');
+                    if (activeLine !== 'ALL') {
+                        query = query.ilike('line', `%${activeLine}%`);
+                    }
+                    const { data, error } = await query.limit(500);
+                    if (!error && Array.isArray(data) && data.length > 0) {
+                        const totalDefect = data.reduce((s, r) => s + (Number(r.defect_qty) || 1), 0);
+                        const offlineFg = data.reduce((s, r) => s + (Number(r.offline_qty) || 0), 0) || dataset.offlineFg;
+                        dataset = {
+                            ...dataset,
+                            totalDefect,
+                            offlineFg
+                        };
+                    }
+                } catch (_) {
+                    // ใช้ dataset ตั้งต้นเมื่อยังไม่เชื่อมตาราง defect_logs
+                }
+            }
+
+            renderKPIs(dataset);
+            renderDailyTrendChart(dataset.daily);
+            renderMonthlyTable(dataset.monthly);
+            renderPhenomenonList(dataset.phenomena);
+            renderProductList(dataset.products);
+        }
+
+        function renderKPIs(ds) {
+            const rateNum = ds.offlineFg > 0 ? ((ds.totalDefect / ds.offlineFg) * 100) : 0;
+            const rateStr = rateNum.toFixed(2) + '%';
+            const barWidth = Math.min(100, (rateNum / 20) * 100).toFixed(1);
+
+            document.getElementById('kpiTotalDefect').innerText = ds.totalDefect.toLocaleString();
+            document.getElementById('kpiOfflineFg').innerText = ds.offlineFg.toLocaleString();
+            document.getElementById('kpiDefectRate').innerText = rateStr;
+            document.getElementById('kpiDefectBar').style.width = `${barWidth}%`;
+            document.getElementById('kpiActiveLines').innerText = ds.activeLines;
+
+            if (ds.phenomena && ds.phenomena.length > 0) {
+                const top1 = ds.phenomena[0];
+                document.getElementById('kpiTopDefectCode').innerText = top1.code;
+                document.getElementById('kpiTopDefectCount').innerText = top1.qty.toLocaleString();
+                document.getElementById('kpiTopDefectShare').innerText = top1.rate;
+            }
+        }
+
+        function renderDailyTrendChart(dailyRows) {
+            const ctx = document.getElementById('dailyDefectChart').getContext('2d');
+            if (dailyChartInstance) dailyChartInstance.destroy();
+
+            const tierColors = {
+                high: '#ef4444',
+                mid:  '#f59e0b',
+                low:  '#10b981'
+            };
+
+            const labels = dailyRows.map(r => r.label);
+            const defects = dailyRows.map(r => r.defect);
+            const rates = dailyRows.map(r => r.rate);
+            const barBg = dailyRows.map(r => tierColors[r.tier] || '#ef4444');
+
+            const barValuePlugin = {
+                id: 'barValuePlugin',
+                afterDatasetsDraw(chart) {
+                    const { ctx: c } = chart;
+                    const barMeta = chart.getDatasetMeta(0);
+                    c.save();
+                    c.font = '600 10px Kanit, sans-serif';
+                    c.textAlign = 'center';
+                    barMeta.data.forEach((bar, i) => {
+                        const val = defects[i];
+                        if (val === undefined) return;
+                        c.fillStyle = '#f8fafc';
+                        c.fillText(val.toLocaleString(), bar.x, bar.y - 5);
+                    });
+                    c.restore();
+                }
+            };
+
+            dailyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Defect Qty',
+                            data: defects,
+                            backgroundColor: barBg,
+                            borderRadius: 4,
+                            maxBarThickness: 32,
+                            yAxisID: 'y'
+                        },
+                        {
+                            type: 'line',
+                            label: 'Defect Rate %',
+                            data: rates,
+                            borderColor: '#34d399',
+                            backgroundColor: '#34d399',
+                            borderWidth: 2,
+                            tension: 0.3,
+                            pointRadius: 3,
+                            pointBackgroundColor: '#10b981',
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                            ticks: { color: '#94a3b8', font: { size: 10, family: 'Kanit' } }
+                        },
+                        y: {
+                            position: 'left',
+                            beginAtZero: true,
+                            grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                            ticks: { color: '#94a3b8', font: { size: 10, family: 'Kanit' } }
+                        },
+                        y1: {
+                            position: 'right',
+                            beginAtZero: true,
+                            suggestedMax: 20,
+                            grid: { drawOnChartArea: false },
+                            ticks: {
+                                color: '#34d399',
+                                font: { size: 10, family: 'Kanit' },
+                                callback: v => v + '%'
+                            }
+                        }
+                    }
+                },
+                plugins: [barValuePlugin]
+            });
+        }
+
+        function renderMonthlyTable(monthly) {
+            const tbody = document.getElementById('monthlySummaryBody');
+            let html = `
+                <tr class="bg-[#121c30] font-semibold">
+                    <td class="py-2 px-2.5 text-sky-300 whitespace-nowrap">
+                        <span class="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1.5"></span>${monthly.lineName}
+                        <span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">${monthly.rateText}</span>
+                        <div class="text-[10px] font-normal text-slate-400 mt-0.5">${monthly.subStat}</div>
+                    </td>
+                    ${monthly.defectRow.map((v, idx) => {
+                        const isNov = idx === 10;
+                        return `<td class="py-2 px-1.5 text-right font-bold ${isNov ? 'bg-sky-500/15 text-sky-300' : (v > 0 ? 'text-rose-300' : 'text-slate-600')}">${v > 0 ? v.toLocaleString() : '-'}</td>`;
+                    }).join('')}
+                    <td class="py-2 px-2.5 text-right font-bold text-rose-400">${monthly.grandTotal.toLocaleString()}</td>
+                </tr>
+            `;
+
+            monthly.stations.forEach(st => {
+                html += `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-1.5 px-2.5 text-slate-300 pl-6">${st.name}</td>
+                        ${st.vals.map((v, idx) => {
+                            let cls = 'heat-cell-dim';
+                            if (v >= 1500) cls = 'heat-cell-high';
+                            else if (v >= 400) cls = 'heat-cell-mid';
+                            else if (v > 0) cls = 'heat-cell-low';
+                            const novRing = idx === 10 ? ' ring-1 ring-inset ring-sky-500/30' : '';
+                            return `<td class="py-1.5 px-1.5 text-right ${cls}${novRing}">${v > 0 ? v.toLocaleString() : '-'}</td>`;
+                        }).join('')}
+                        <td class="py-1.5 px-2.5 text-right font-semibold text-amber-300">${st.total.toLocaleString()}</td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        function renderPhenomenonList(items) {
+            document.getElementById('phenomenonCountBadge').innerText = items.length;
+            const container = document.getElementById('topPhenomenonList');
+            container.innerHTML = items.map((item, idx) => `
+                <div class="flex items-center justify-between gap-2 p-2 rounded bg-[#0b1322] border border-slate-800/90 hover:border-slate-700 transition">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-bold text-slate-500">#${idx + 1}</span>
+                            <span class="text-xs font-bold text-sky-300 truncate">${item.code}</span>
+                        </div>
+                        <div class="mt-1">
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/70">${item.station}</span>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-sm font-bold text-rose-400">${item.qty.toLocaleString()}</div>
+                        <div class="text-[10px] text-slate-400">${item.rate}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderProductList(products) {
+            document.getElementById('productCountBadge').innerText = products.length;
+            const container = document.getElementById('topProductList');
+            container.innerHTML = products.map((pr, idx) => {
+                const maxVal = Math.max(...pr.spark, 1);
+                const minVal = Math.min(...pr.spark);
+                const span = Math.max(maxVal - minVal, 1);
+                const points = pr.spark.map((val, i) => {
+                    const x = (i / (pr.spark.length - 1)) * 64;
+                    const y = 22 - ((val - minVal) / span) * 16;
